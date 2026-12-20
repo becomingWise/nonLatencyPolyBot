@@ -24,7 +24,7 @@ FetchContent_Declare(nlohmann_json
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(nlohmann_json)
 
-add_library(polyarb_client src/client.cpp)
+add_library(polyarb_client src/client.cpp src/history.cpp)
 target_link_libraries(polyarb_client PUBLIC polyarb_core PRIVATE CURL::libcurl nlohmann_json::nlohmann_json)
 target_compile_options(polyarb_client PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -64,7 +64,7 @@ if(POLYARB_BUILD_TESTS)
   FetchContent_MakeAvailable(Catch2)
 
   enable_testing()
-  add_executable(polyarb_tests tests/test_arb.cpp tests/test_book.cpp tests/test_client.cpp tests/test_feed.cpp tests/test_log.cpp)
+  add_executable(polyarb_tests tests/test_arb.cpp tests/test_book.cpp tests/test_client.cpp tests/test_feed.cpp tests/test_log.cpp tests/test_history.cpp)
   target_link_libraries(polyarb_tests PRIVATE polyarb_core polyarb_client polyarb_feed polyarb_log Catch2::Catch2WithMain)
   target_compile_definitions(polyarb_tests PRIVATE POLYARB_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   include(Catch)
