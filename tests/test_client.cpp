@@ -10,7 +10,8 @@ using Catch::Approx;
 static const char* kMarkets = R"([
   {"slug": "fed-hike", "question": "Fed hike?", "outcomes": "[\"Yes\", \"No\"]",
    "clobTokenIds": "[\"111\", \"222\"]", "enableOrderBook": true, "acceptingOrders": true,
-   "volume24hr": 5000.5, "takerBaseFee": 1000, "negRisk": false},
+   "volume24hr": 5000.5, "negRisk": false, "feesEnabled": true,
+   "feeSchedule": {"rate": 0.05, "exponent": 1, "takerOnly": true, "rebateRate": 0.15}},
   {"slug": "three-way", "outcomes": "[\"A\", \"B\", \"C\"]", "clobTokenIds": "[\"1\",\"2\",\"3\"]",
    "enableOrderBook": true, "volume24hr": 9000},
   {"slug": "no-book", "outcomes": "[\"Yes\", \"No\"]", "clobTokenIds": "[\"3\",\"4\"]",
@@ -30,7 +31,8 @@ TEST_CASE("parse_markets_page keeps only tradable binary markets") {
     CHECK(out[0].slug == "fed-hike");
     CHECK(out[0].outcomes[1] == "No");
     CHECK(out[0].token_ids[0] == "111");
-    CHECK(out[0].fee_bps == 1000);
+    CHECK(out[0].fee.rate == 0.05);
+    CHECK(out[1].fee.rate == 0);  // no feesEnabled -> fee-free
     CHECK(out[0].volume_24h == Approx(5000.5));
     CHECK(out[1].slug == "thin");
     CHECK(out[1].volume_24h == 12);  // numeric strings are accepted

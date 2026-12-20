@@ -42,14 +42,23 @@ TEST_CASE("input order does not matter") {
 }
 
 TEST_CASE("fees can kill the edge") {
-    // 0.48 + 0.49 = 0.97, but a 10% base fee costs about 0.097 per set
-    CHECK_FALSE(walk_complete_set(Book{{0.48, 100}}, Book{{0.49, 100}}, Side::BuyBoth, {.fee_rate = 0.10}));
-    CHECK(walk_complete_set(Book{{0.48, 100}}, Book{{0.49, 100}}, Side::BuyBoth));
+    // 0.48 + 0.49 = 0.97 leaves 0.03; at rate 0.05 each leg costs ~0.0125, so ~0.025 total
+    auto o = walk_complete_set(Book{{0.48, 100}}, Book{{0.49, 100}}, Side::BuyBoth, {.fee = {0.05}});
+    REQUIRE(o);
+    CHECK(o->fees == Approx(100 * 0.05 * (0.48 * 0.52 + 0.49 * 0.51)));
+    // 0.49 + 0.495 = 0.985 leaves 0.015, less than the ~0.025 in fees
+    CHECK_FALSE(walk_complete_set(Book{{0.49, 100}}, Book{{0.495, 100}}, Side::BuyBoth, {.fee = {0.05}}));
+    CHECK(walk_complete_set(Book{{0.49, 100}}, Book{{0.495, 100}}, Side::BuyBoth));
 }
 
 TEST_CASE("fee is small near the extremes") {
-    CHECK(taker_fee(0.99, 100, 0.10) == Approx(0.10 * 0.01 * 100));
-    CHECK(taker_fee(0.50, 100, 0.10) == Approx(5.0));
+    // Polymarket's published table: 100 shares at rate 0.05
+    CHECK(taker_fee(0.50, 100, {0.05}) == Approx(1.25));
+    CHECK(taker_fee(0.30, 100, {0.05}) == Approx(1.05));
+    CHECK(taker_fee(0.70, 100, {0.05}) == Approx(1.05));  // symmetric around 50c
+    CHECK(taker_fee(0.99, 100, {0.05}) == Approx(0.0495));
+    CHECK(taker_fee(0.50, 100, {0.01}) == Approx(0.25));
+    CHECK(taker_fee(0.50, 100, {}) == 0);  // fee-free market
 }
 
 TEST_CASE("sell both takes best bids first") {

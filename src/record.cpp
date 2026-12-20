@@ -151,7 +151,7 @@ private:
         nlohmann::json ids = nlohmann::json::array();
         for (const auto& m : markets_) {
             sub_meta.push_back({{"slug", m.slug}, {"tokens", m.token_ids}, {"outcomes", m.outcomes},
-                                {"fee_bps", m.fee_bps}, {"neg_risk", m.neg_risk}});
+                                {"fee_rate", m.fee.rate}, {"fee_exponent", m.fee.exponent}, {"neg_risk", m.neg_risk}});
             ids.push_back(m.token_ids[0]);
             ids.push_back(m.token_ids[1]);
         }
@@ -232,7 +232,7 @@ private:
             const TickBook* y = feed_.book(m.token_ids[0]);
             const TickBook* n = feed_.book(m.token_ids[1]);
             if (!y || !n) continue;
-            const WalkParams p{m.fee_bps / 10'000};
+            const WalkParams p{m.fee};
             for (auto [side, bs] : {std::pair{Side::BuyBoth, BookSide::Ask}, std::pair{Side::SellBoth, BookSide::Bid}}) {
                 if (auto o = walk_complete_set(y->levels(bs), n->levels(bs), side, p)) {
                     ++opps;

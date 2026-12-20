@@ -29,9 +29,11 @@ time. When it does break, it's usually brief, thin, or eaten by fees. Measuring
 
 ### Fees
 
-Fees come from each market's `takerBaseFee` (bps), using Polymarket's formula
-`fee = rate × min(p, 1 − p) × shares`. Check the current fee docs before
-relying on exact numbers; use `--fee-bps` to try other assumptions.
+Fees come from each market's `feesEnabled` / `feeSchedule` on Gamma, using
+Polymarket's formula `fee = shares × rate × p × (1 − p)`, charged to takers
+only ([docs](https://docs.polymarket.com/trading/fees)). Rates run from 0
+(geopolitics) to 0.05 (sports, elections and others). Use `--fee-rate` to try
+other assumptions.
 
 ## Build and run
 
@@ -49,7 +51,7 @@ ctest --test-dir build
 
 ```bash
 ./build/polyarb_scan                                   # one scan, top 200 markets
-./build/polyarb_scan --fee-bps 0                       # ignore fees
+./build/polyarb_scan --fee-rate 0                       # ignore fees
 ./build/polyarb_scan --loop 60 --log data/snapshots.csv   # collect data over time
 ./build/polyarb_scan --help
 ```

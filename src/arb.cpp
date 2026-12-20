@@ -1,6 +1,7 @@
 #include "polyarb/arb.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace polyarb {
@@ -9,8 +10,10 @@ std::string_view to_string(Side side) {
     return side == Side::BuyBoth ? "BUY_BOTH" : "SELL_BOTH";
 }
 
-double taker_fee(double price, double shares, double fee_rate) {
-    return fee_rate * std::min(price, 1.0 - price) * shares;
+double taker_fee(double price, double shares, const FeeSchedule& fee) {
+    if (fee.rate <= 0) return 0.0;
+    const double q = price * (1.0 - price);
+    return shares * fee.rate * (fee.exponent == 1.0 ? q : std::pow(q, fee.exponent));
 }
 
 double Opportunity::return_on_capital() const {
@@ -48,7 +51,7 @@ std::optional<Opportunity> walk_complete_set(std::span<const Level> yes_in,
     while (i < yes.size() && j < no.size() && o.shares < p.max_shares) {
         Level& y = yes[i];
         Level& n = no[j];
-        const double unit_fee = taker_fee(y.price, 1, p.fee_rate) + taker_fee(n.price, 1, p.fee_rate);
+        const double unit_fee = taker_fee(y.price, 1, p.fee) + taker_fee(n.price, 1, p.fee);
         const double pair = y.price + n.price;
         const double edge = buying ? 1.0 - pair - unit_fee : pair - 1.0 - unit_fee;
         if (edge <= p.min_edge) break;

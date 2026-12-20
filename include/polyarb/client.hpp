@@ -19,7 +19,7 @@ struct BinaryMarket {
     std::string question;
     std::array<std::string, 2> outcomes;
     std::array<std::string, 2> token_ids;
-    double fee_bps = 0;
+    FeeSchedule fee;  // rate 0 when the market charges no fees
     double volume_24h = 0;
     bool neg_risk = false;
 };

@@ -90,12 +90,17 @@ PageInfo parse_markets_page(const std::string& body, double min_volume_24h,
         if (outcomes.size() != 2 || tokens.size() != 2 || !flag(m, "enableOrderBook", false) ||
             !flag(m, "acceptingOrders", true) || vol < min_volume_24h)
             continue;
+        FeeSchedule fee;
+        if (flag(m, "feesEnabled", false)) {
+            auto fs = m.find("feeSchedule");
+            if (fs != m.end() && fs->is_object()) fee = {num(*fs, "rate"), num(*fs, "exponent", 1.0)};
+        }
         out.push_back({
             .slug = str(m, "slug"),
             .question = str(m, "question"),
             .outcomes = {outcomes[0], outcomes[1]},
             .token_ids = {tokens[0], tokens[1]},
-            .fee_bps = num(m, "takerBaseFee"),
+            .fee = fee,
             .volume_24h = vol,
             .neg_risk = flag(m, "negRisk", false),
         });

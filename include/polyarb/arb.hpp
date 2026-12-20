@@ -26,11 +26,17 @@ enum class Side { BuyBoth, SellBoth };
 
 std::string_view to_string(Side side);
 
-// Fee in USDC for a taker fill. Polymarket's published formula scales the fee
-// by min(p, 1 - p), so fills near 0 or 1 pay almost nothing. `fee_rate` is the
-// base fee as a fraction (bps / 10'000). Check the current docs before trusting
-// real numbers: fee schedules change.
-double taker_fee(double price, double shares, double fee_rate);
+// A market's taker fee schedule, from Gamma's feesEnabled / feeSchedule.
+// Polymarket: fee = shares * rate * (p * (1 - p))^exponent, paid by takers only
+// (docs.polymarket.com/trading/fees). Rates are 0 to 0.05 by category; the
+// exponent is 1 on every market seen so far. rate = 0 means fee-free.
+struct FeeSchedule {
+    double rate = 0.0;
+    double exponent = 1.0;
+};
+
+// Fee in USDC for a taker fill of `shares` at `price`.
+double taker_fee(double price, double shares, const FeeSchedule& fee);
 
 struct Opportunity {
     Side side;
@@ -46,7 +52,7 @@ struct Opportunity {
 };
 
 struct WalkParams {
-    double fee_rate = 0.0;
+    FeeSchedule fee;
     double min_edge = 0.0;  // min USDC profit per extra set
     double max_shares = std::numeric_limits<double>::infinity();
 };
