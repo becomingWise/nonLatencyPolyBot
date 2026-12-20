@@ -113,8 +113,12 @@ std::size_t update_prices(PolymarketClient& c, const fs::path& file, const std::
     std::size_t added = 0;
     // The permanent 3-hour series, once: later runs get that period from the finer tiers.
     if (pts.empty()) added += merge_prices(pts, c.fetch_full_price_history(token, 10'800));
+    // The 3-hour series runs to the last trade, so a market that stopped trading
+    // has no finer data after that: skip tiers that would start later.
+    const std::int64_t last_seen = pts.empty() ? now : pts.back().ts;
     for (const Tier& t : kTiers) {
         std::int64_t from = std::max(now - t.keep, newest_at(pts, t.bucket) - t.bucket);
+        if (from > last_seen + kDay) continue;
         for (std::int64_t s = from; s < now; s += t.window)
             added += merge_prices(pts, c.fetch_prices(token, s, std::min(s + t.window, now + 60), t.bucket));
     }
