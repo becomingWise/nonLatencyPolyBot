@@ -13,7 +13,7 @@ option(POLYARB_BUILD_TESTS "Build unit tests" ON)
 include(FetchContent)
 
 # --- core: pure pricing math, no I/O -------------------------------------
-add_library(polyarb_core src/arb.cpp src/book.cpp)
+add_library(polyarb_core src/arb.cpp src/book.cpp src/screen.cpp)
 target_include_directories(polyarb_core PUBLIC include)
 target_compile_options(polyarb_core PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -69,7 +69,7 @@ if(POLYARB_BUILD_TESTS)
   FetchContent_MakeAvailable(Catch2)
 
   enable_testing()
-  add_executable(polyarb_tests tests/test_arb.cpp tests/test_book.cpp tests/test_client.cpp tests/test_feed.cpp tests/test_log.cpp tests/test_history.cpp)
+  add_executable(polyarb_tests tests/test_arb.cpp tests/test_book.cpp tests/test_client.cpp tests/test_feed.cpp tests/test_log.cpp tests/test_history.cpp tests/test_screen.cpp)
   target_link_libraries(polyarb_tests PRIVATE polyarb_core polyarb_client polyarb_feed polyarb_log Catch2::Catch2WithMain)
   target_compile_definitions(polyarb_tests PRIVATE POLYARB_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   include(Catch)
