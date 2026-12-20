@@ -34,6 +34,8 @@ constexpr std::int64_t kDay = 86'400;
 constexpr const char* kUsage = R"(usage: polyarb_download [options]
   --markets N       top N open binary markets by 24h volume (default 50; 0 with --event)
   --event SLUG      every market in this Gamma event, open or closed (repeatable)
+  --neg-risk-events N   every market in the top N multi-outcome events by volume
+  --closed          with --neg-risk-events: resolved events instead of open ones
   --out DIR         cache directory (default data/history)
   --trades-days D   on a market's first download, fetch D days of trades
                     (default 90; 0 = everything the API has, about 3 years)
@@ -45,6 +47,8 @@ struct Args {
     std::size_t markets = 50;
     bool markets_given = false;
     std::vector<std::string> events;
+    std::size_t neg_risk_events = 0;
+    bool closed = false;
     fs::path out = "data/history";
     int trades_days = 90;
     bool trades = true, prices = true;
@@ -66,15 +70,17 @@ Args parse_args(int argc, char** argv) {
         if (k == "-h" || k == "--help") { std::cout << kUsage; std::exit(0); }
         if (k == "--no-trades") { a.trades = false; continue; }
         if (k == "--no-prices") { a.prices = false; continue; }
+        if (k == "--closed") { a.closed = true; continue; }
         if (i + 1 >= argc) throw std::invalid_argument("missing value for " + k);
         const std::string v = argv[++i];
         if (k == "--markets") { a.markets = whole(k, v); a.markets_given = true; }
         else if (k == "--event") a.events.push_back(v);
+        else if (k == "--neg-risk-events") a.neg_risk_events = whole(k, v);
         else if (k == "--out") a.out = v;
         else if (k == "--trades-days") a.trades_days = whole(k, v);
         else throw std::invalid_argument("unknown option " + k);
     }
-    if (!a.events.empty() && !a.markets_given) a.markets = 0;
+    if ((!a.events.empty() || a.neg_risk_events) && !a.markets_given) a.markets = 0;
     return a;
 }
 
@@ -162,6 +168,10 @@ int main(int argc, char** argv) {
     std::vector<BinaryMarket> markets;
     try {
         if (args.markets) markets = client.fetch_binary_markets(args.markets);
+        if (args.neg_risk_events) {
+            auto slugs = client.fetch_neg_risk_events(args.neg_risk_events, args.closed);
+            args.events.insert(args.events.end(), slugs.begin(), slugs.end());
+        }
         for (const auto& ev : args.events) {
             auto ms = client.fetch_event_markets(ev);
             if (ms.empty()) std::cerr << "warning: event '" << ev << "' has no binary markets\n";

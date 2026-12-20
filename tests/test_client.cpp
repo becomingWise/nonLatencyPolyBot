@@ -88,3 +88,11 @@ TEST_CASE("parse_event_markets keeps closed markets and tags them with the event
     CHECK(ms[0].condition_id == "0xa");
     CHECK(ms[1].neg_risk);
 }
+
+TEST_CASE("parse_neg_risk_event_slugs keeps only multi-outcome events") {
+    std::vector<std::string> out;
+    CHECK(parse_neg_risk_event_slugs(R"([{"slug":"who-wins","negRisk":true},
+        {"slug":"yes-no-thing","negRisk":false},{"slug":"no-flag"}])", out) == 3);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0] == "who-wins");
+}

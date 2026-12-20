@@ -112,6 +112,14 @@ std::optional<BinaryMarket> to_market(const json& m, std::string event_slug) {
 
 }  // namespace
 
+std::size_t parse_neg_risk_event_slugs(const std::string& body, std::vector<std::string>& out) {
+    const json events = json::parse(body);
+    if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
+    for (const auto& e : events)
+        if (flag(e, "negRisk", false) && !str(e, "slug").empty()) out.push_back(str(e, "slug"));
+    return events.size();
+}
+
 std::vector<BinaryMarket> parse_event_markets(const std::string& body) {
     const json events = json::parse(body);
     if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
@@ -227,6 +235,19 @@ std::vector<BinaryMarket> PolymarketClient::fetch_binary_markets(std::size_t lim
 
 std::vector<BinaryMarket> PolymarketClient::fetch_event_markets(const std::string& event_slug) {
     return parse_event_markets(http_.get(std::string(kGamma) + "/events?slug=" + event_slug));
+}
+
+std::vector<std::string> PolymarketClient::fetch_neg_risk_events(std::size_t limit, bool closed) {
+    constexpr std::size_t kPage = 100;  // pages over 50 are served gzip-only; libcurl handles that
+    std::vector<std::string> out;
+    for (std::size_t offset = 0; out.size() < limit; offset += kPage) {
+        const std::string url = std::string(kGamma) + "/events?order=volume&ascending=false&limit=" +
+            std::to_string(kPage) + "&offset=" + std::to_string(offset) +
+            (closed ? "&closed=true" : "&active=true&closed=false");
+        if (parse_neg_risk_event_slugs(http_.get(url), out) < kPage) break;
+    }
+    if (out.size() > limit) out.resize(limit);
+    return out;
 }
 
 std::vector<Trade> PolymarketClient::fetch_trades(const std::string& condition_id, std::int64_t since_ts) {

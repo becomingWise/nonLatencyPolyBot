@@ -49,6 +49,9 @@ PageInfo parse_markets_page(const std::string& body, double min_volume_24h,
 void parse_books(const std::string& body, BookMap& out);
 // Every two-outcome market of the events in a Gamma /events response, open or closed.
 std::vector<BinaryMarket> parse_event_markets(const std::string& body);
+// Slugs of the negRisk (mutually exclusive, multi-outcome) events in a Gamma /events page.
+// Returns how many events the page had, for paging.
+std::size_t parse_neg_risk_event_slugs(const std::string& body, std::vector<std::string>& out);
 
 // --- HTTP ----------------------------------------------------------------
 class HttpClient {
@@ -73,6 +76,8 @@ public:
     std::vector<BinaryMarket> fetch_binary_markets(std::size_t limit, double min_volume_24h = 0);
     BookMap fetch_books(const std::vector<std::string>& token_ids, std::size_t batch = 50);
     std::vector<BinaryMarket> fetch_event_markets(const std::string& event_slug);
+    // The top `limit` negRisk events by total volume, open (closed = false) or resolved.
+    std::vector<std::string> fetch_neg_risk_events(std::size_t limit, bool closed);
 
     // Trades for one market, newest first, paging back until trades older than
     // `since_ts` are reached (0 = the API's full ~3-year window).
