@@ -56,6 +56,40 @@ ctest --test-dir build
 ./build/polyarb_scan --help
 ```
 
+### Downloading history (trades and prices)
+
+Like Passivbot's candle cache: `polyarb_download` pulls Polymarket's official
+Data API history into `data/history/`, and each re-run only fetches what is new.
+
+```bash
+./build/polyarb_download                                   # top 50 open markets
+./build/polyarb_download --event <event-slug>              # every market in an event, open or closed
+./build/polyarb_download --markets 200 --trades-days 0     # full trade history (~3 years max)
+```
+
+What the official API keeps, and so what you can backfill:
+
+| Data | How far back |
+|---|---|
+| Every trade (time, price, size, side) | about 3 years |
+| Prices, 3-hour and 12-hour | forever |
+| Prices, 30-minute | 90 days |
+| Prices, 5-minute | 60 days |
+| Prices, 1-minute | about 7 days |
+| Order books | not available: record them with `polyarb_record` |
+
+Run it **at least weekly, ideally daily**, so 1-minute prices are saved before
+the API coarsens them. The cache keeps the finest resolution it ever saw for
+each timestamp. Example daily cron entry:
+
+```bash
+17 3 * * * cd /path/to/nonLatencyPolyBot && ./build/polyarb_download --markets 200 >> data/download.log 2>&1
+```
+
+Other official routes to on-chain trade data (no order books) are listed in
+[Polymarket's data resources](https://docs.polymarket.com/resources/blockchain-data):
+Goldsky, Dune and Allium.
+
 ### Recording order book data
 
 Polymarket's API has no historical order books, so `polyarb_record` builds
@@ -84,6 +118,8 @@ your own history from the live WebSocket feed:
 - `include/polyarb/feed.hpp`, `src/feed.cpp`: applies WebSocket messages to books and cross-checks the exchange's best prices
 - `include/polyarb/log.hpp`, `src/log.cpp`: zstd-compressed, hourly-rotated append-only log
 - `src/main.cpp`: `polyarb_scan` CLI and CSV logger
+- `include/polyarb/history.hpp`, `src/history.cpp`: trade and price history parsing, merging and CSV cache
+- `src/download.cpp`: `polyarb_download`, the incremental history downloader
 - `src/record.cpp`: `polyarb_record`, the live recorder (Boost.Beast + C++20 coroutines)
 - `tests/`: Catch2 unit tests, including a replay of a real feed capture (`tests/data/`)
 

@@ -46,6 +46,11 @@ add_executable(polyarb_scan src/main.cpp)
 target_link_libraries(polyarb_scan PRIVATE polyarb_client)
 target_compile_options(polyarb_scan PRIVATE -Wall -Wextra -Wpedantic)
 
+# --- downloader: trade and price history cache --------------------------
+add_executable(polyarb_download src/download.cpp)
+target_link_libraries(polyarb_download PRIVATE polyarb_client)
+target_compile_options(polyarb_download PRIVATE -Wall -Wextra -Wpedantic)
+
 # --- recorder: live WebSocket feed -> compressed hourly logs ---------------
 find_package(Boost 1.81 REQUIRED)
 find_package(OpenSSL REQUIRED)

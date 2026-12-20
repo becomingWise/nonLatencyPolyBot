@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <optional>
 #include <cstdlib>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -19,6 +20,7 @@ namespace {
 
 constexpr const char* kGamma = "https://gamma-api.polymarket.com";
 constexpr const char* kClob = "https://clob.polymarket.com";
+constexpr const char* kData = "https://data-api.polymarket.com";
 
 // Polymarket sends many numbers as strings ("0.52"); accept either.
 double num(const json& j, const char* key, double fallback = 0) {
@@ -77,33 +79,59 @@ std::size_t write_cb(char* data, std::size_t size, std::size_t n, void* user) {
 
 // --- parsing ---------------------------------------------------------------
 
+namespace {
+
+// Builds a market from a Gamma market object, or nullopt if it is not a
+// two-outcome market with an order book.
+std::optional<BinaryMarket> to_market(const json& m, std::string event_slug) {
+    auto outcomes = string_array(m, "outcomes");
+    auto tokens = string_array(m, "clobTokenIds");
+    if (outcomes.size() != 2 || tokens.size() != 2 || !flag(m, "enableOrderBook", false))
+        return std::nullopt;
+    FeeSchedule fee;
+    if (flag(m, "feesEnabled", false)) {
+        auto fs = m.find("feeSchedule");
+        if (fs != m.end() && fs->is_object()) fee = {num(*fs, "rate"), num(*fs, "exponent", 1.0)};
+    }
+    if (event_slug.empty()) {
+        auto ev = m.find("events");
+        if (ev != m.end() && ev->is_array() && !ev->empty()) event_slug = str((*ev)[0], "slug");
+    }
+    return BinaryMarket{
+        .slug = str(m, "slug"),
+        .condition_id = str(m, "conditionId"),
+        .event_slug = std::move(event_slug),
+        .question = str(m, "question"),
+        .outcomes = {outcomes[0], outcomes[1]},
+        .token_ids = {tokens[0], tokens[1]},
+        .fee = fee,
+        .volume_24h = num(m, "volume24hr"),
+        .neg_risk = flag(m, "negRisk", false),
+    };
+}
+
+}  // namespace
+
+std::vector<BinaryMarket> parse_event_markets(const std::string& body) {
+    const json events = json::parse(body);
+    if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
+    std::vector<BinaryMarket> out;
+    for (const auto& e : events)
+        for (const auto& m : e.value("markets", json::array()))
+            if (auto bm = to_market(m, str(e, "slug"))) out.push_back(std::move(*bm));
+    return out;
+}
+
 PageInfo parse_markets_page(const std::string& body, double min_volume_24h,
                             std::vector<BinaryMarket>& out) {
     const json rows = json::parse(body);
     if (!rows.is_array()) throw std::runtime_error("gamma /markets: expected a JSON array");
     PageInfo info{rows.size(), std::numeric_limits<double>::infinity()};
     for (const auto& m : rows) {
-        auto outcomes = string_array(m, "outcomes");
-        auto tokens = string_array(m, "clobTokenIds");
         const double vol = num(m, "volume24hr");
         info.lowest_volume_24h = std::min(info.lowest_volume_24h, vol);
-        if (outcomes.size() != 2 || tokens.size() != 2 || !flag(m, "enableOrderBook", false) ||
-            !flag(m, "acceptingOrders", true) || vol < min_volume_24h)
-            continue;
-        FeeSchedule fee;
-        if (flag(m, "feesEnabled", false)) {
-            auto fs = m.find("feeSchedule");
-            if (fs != m.end() && fs->is_object()) fee = {num(*fs, "rate"), num(*fs, "exponent", 1.0)};
-        }
-        out.push_back({
-            .slug = str(m, "slug"),
-            .question = str(m, "question"),
-            .outcomes = {outcomes[0], outcomes[1]},
-            .token_ids = {tokens[0], tokens[1]},
-            .fee = fee,
-            .volume_24h = vol,
-            .neg_risk = flag(m, "negRisk", false),
-        });
+        if (!flag(m, "acceptingOrders", true) || vol < min_volume_24h) continue;
+        if (auto bm = to_market(m, {})) out.push_back(std::move(*bm));
     }
     if (info.rows == 0) info.lowest_volume_24h = 0;
     return info;
@@ -194,6 +222,52 @@ std::vector<BinaryMarket> PolymarketClient::fetch_binary_markets(std::size_t lim
         if (page.rows < kPage || page.lowest_volume_24h < min_volume_24h) break;
     }
     if (out.size() > limit) out.resize(limit);
+    return out;
+}
+
+std::vector<BinaryMarket> PolymarketClient::fetch_event_markets(const std::string& event_slug) {
+    return parse_event_markets(http_.get(std::string(kGamma) + "/events?slug=" + event_slug));
+}
+
+std::vector<Trade> PolymarketClient::fetch_trades(const std::string& condition_id, std::int64_t since_ts) {
+    std::vector<Trade> out;
+    std::optional<std::string> cursor;
+    do {
+        std::string url = std::string(kData) + "/v2/trades?limit=1000&condition=" + condition_id;
+        if (cursor) url += "&cursor=" + *cursor;
+        const std::size_t before = out.size();
+        cursor = parse_trades_page(http_.get(url), out);
+        // Newest first: once a page reaches back past since_ts we have everything new.
+        if (out.size() > before && out.back().ts < since_ts) break;
+    } while (cursor);
+    std::erase_if(out, [&](const Trade& t) { return t.ts < since_ts; });
+    return out;
+}
+
+std::vector<PricePoint> PolymarketClient::fetch_prices(const std::string& token_id, std::int64_t start,
+                                                       std::int64_t end, int bucket_seconds) {
+    std::vector<PricePoint> out;
+    std::optional<std::string> cursor;
+    do {
+        std::string url = std::string(kData) + "/v2/prices-history?token_id=" + token_id +
+                          "&start=" + std::to_string(start) + "&end=" + std::to_string(end) +
+                          "&bucket_seconds=" + std::to_string(bucket_seconds) + "&limit=10000";
+        if (cursor) url += "&cursor=" + *cursor;
+        cursor = parse_prices_page(http_.get(url), out);
+    } while (cursor);
+    return out;
+}
+
+std::vector<PricePoint> PolymarketClient::fetch_full_price_history(const std::string& token_id,
+                                                                   int bucket_seconds) {
+    std::vector<PricePoint> out;
+    std::optional<std::string> cursor;
+    do {
+        std::string url = std::string(kData) + "/v2/prices-history?interval=max&limit=10000&token_id=" +
+                          token_id + "&bucket_seconds=" + std::to_string(bucket_seconds);
+        if (cursor) url += "&cursor=" + *cursor;
+        cursor = parse_prices_page(http_.get(url), out);
+    } while (cursor);
     return out;
 }
 

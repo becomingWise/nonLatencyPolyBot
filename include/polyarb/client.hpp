@@ -11,11 +11,14 @@
 #include <vector>
 
 #include "polyarb/arb.hpp"
+#include "polyarb/history.hpp"
 
 namespace polyarb {
 
 struct BinaryMarket {
     std::string slug;
+    std::string condition_id;  // 0x... on-chain id, the key for /v2/trades
+    std::string event_slug;    // parent event; markets of one negRisk event share it
     std::string question;
     std::array<std::string, 2> outcomes;
     std::array<std::string, 2> token_ids;
@@ -40,9 +43,12 @@ struct PageInfo {
 
 // Appends tradable two-outcome markets from one Gamma /markets page.
 // The page info tells callers when to stop paging.
+// (parse_event_markets below keeps closed markets too, for history downloads.)
 PageInfo parse_markets_page(const std::string& body, double min_volume_24h,
                             std::vector<BinaryMarket>& out);
 void parse_books(const std::string& body, BookMap& out);
+// Every two-outcome market of the events in a Gamma /events response, open or closed.
+std::vector<BinaryMarket> parse_event_markets(const std::string& body);
 
 // --- HTTP ----------------------------------------------------------------
 class HttpClient {
@@ -66,6 +72,16 @@ class PolymarketClient {
 public:
     std::vector<BinaryMarket> fetch_binary_markets(std::size_t limit, double min_volume_24h = 0);
     BookMap fetch_books(const std::vector<std::string>& token_ids, std::size_t batch = 50);
+    std::vector<BinaryMarket> fetch_event_markets(const std::string& event_slug);
+
+    // Trades for one market, newest first, paging back until trades older than
+    // `since_ts` are reached (0 = the API's full ~3-year window).
+    std::vector<Trade> fetch_trades(const std::string& condition_id, std::int64_t since_ts);
+    // Price points for one token in [start, end) at `bucket_seconds`, following cursors.
+    std::vector<PricePoint> fetch_prices(const std::string& token_id, std::int64_t start,
+                                         std::int64_t end, int bucket_seconds);
+    // The permanent full-history series at `bucket_seconds` (10800 or 43200).
+    std::vector<PricePoint> fetch_full_price_history(const std::string& token_id, int bucket_seconds);
 
 private:
     HttpClient http_;

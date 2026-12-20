@@ -74,3 +74,17 @@ TEST_CASE("empty page reports zero rows") {
     CHECK(info.rows == 0);
     CHECK(out.empty());
 }
+
+TEST_CASE("parse_event_markets keeps closed markets and tags them with the event") {
+    const auto ms = parse_event_markets(R"([{"slug": "who-wins", "markets": [
+        {"slug": "a-wins", "conditionId": "0xa", "outcomes": "[\"Yes\", \"No\"]",
+         "clobTokenIds": "[\"1\", \"2\"]", "enableOrderBook": true, "acceptingOrders": false,
+         "closed": true, "negRisk": true},
+        {"slug": "b-wins", "conditionId": "0xb", "outcomes": "[\"Yes\", \"No\"]",
+         "clobTokenIds": "[\"3\", \"4\"]", "enableOrderBook": true, "negRisk": true},
+        {"slug": "no-book", "outcomes": "[\"Yes\", \"No\"]", "clobTokenIds": "[\"5\", \"6\"]"}]}])");
+    REQUIRE(ms.size() == 2);
+    CHECK(ms[0].event_slug == "who-wins");
+    CHECK(ms[0].condition_id == "0xa");
+    CHECK(ms[1].neg_risk);
+}
