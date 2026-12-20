@@ -51,6 +51,11 @@ add_executable(polyarb_download src/download.cpp)
 target_link_libraries(polyarb_download PRIVATE polyarb_client)
 target_compile_options(polyarb_download PRIVATE -Wall -Wextra -Wpedantic)
 
+# --- screen: multi-outcome price sums over downloaded history -------------
+add_executable(polyarb_screen src/screen_main.cpp)
+target_link_libraries(polyarb_screen PRIVATE polyarb_core polyarb_client)
+target_compile_options(polyarb_screen PRIVATE -Wall -Wextra -Wpedantic)
+
 # --- recorder: live WebSocket feed -> compressed hourly logs ---------------
 find_package(Boost 1.81 REQUIRED)
 find_package(OpenSSL REQUIRED)

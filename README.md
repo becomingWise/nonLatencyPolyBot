@@ -90,6 +90,23 @@ Other official routes to on-chain trade data (no order books) are listed in
 [Polymarket's data resources](https://docs.polymarket.com/resources/blockchain-data):
 Goldsky, Dune and Allium.
 
+### Screening multi-outcome events
+
+In an event where exactly one outcome wins, the YES prices should sum to $1.
+`polyarb_screen` measures how far the sum strays over the downloaded history:
+
+```bash
+./build/polyarb_download --neg-risk-events 10 --closed --no-trades
+./build/polyarb_screen --bucket 43200          # old markets often only have 12-hour data
+```
+
+**Read the results with care.** History has one price per interval, not
+bids and asks. Long shots trade at fractions of a cent with wide spreads, so
+their recorded prices sit above their bids. A live check of 12 open events
+found price sums up to about 4 cents higher than the bids, which turned every
+apparent "buy every NO" edge negative. The screen shows where to look; only
+order books (`polyarb_record`) show what could actually be traded.
+
 ### Recording order book data
 
 Polymarket's API has no historical order books, so `polyarb_record` builds
@@ -120,6 +137,7 @@ your own history from the live WebSocket feed:
 - `src/main.cpp`: `polyarb_scan` CLI and CSV logger
 - `include/polyarb/history.hpp`, `src/history.cpp`: trade and price history parsing, merging and CSV cache
 - `src/download.cpp`: `polyarb_download`, the incremental history downloader
+- `include/polyarb/screen.hpp`, `src/screen.cpp`, `src/screen_main.cpp`: `polyarb_screen`, multi-outcome price-sum screen
 - `src/record.cpp`: `polyarb_record`, the live recorder (Boost.Beast + C++20 coroutines)
 - `tests/`: Catch2 unit tests, including a replay of a real feed capture (`tests/data/`)
 
