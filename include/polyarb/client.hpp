@@ -33,7 +33,11 @@ struct Event {
     std::string slug;
     std::string title;
     bool augmented = false;  // outcomes can be added later; usually has an "Other" market
-    std::vector<BinaryMarket> markets;  // open and closed
+    std::vector<BinaryMarket> markets;  // tradeable binary markets, open and closed
+    // Outcomes still open but not tradeable yet (placeholders such as "Movie A"
+    // or "Other" with no order book tokens). Any of them could still win, so
+    // buying every tradeable YES is NOT a complete set while this is > 0.
+    std::size_t untradeable_open = 0;
 };
 
 struct OrderBook {

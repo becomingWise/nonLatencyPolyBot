@@ -90,6 +90,27 @@ Other official routes to on-chain trade data (no order books) are listed in
 [Polymarket's data resources](https://docs.polymarket.com/resources/blockchain-data):
 Goldsky, Dune and Allium.
 
+### Live multi-outcome scanner
+
+In an event where exactly one outcome wins (Gamma's `negRisk` events), two
+baskets lock in a payout:
+
+| Basket | Pays | Safe when |
+|---|---|---|
+| One YES of every outcome | $1 | every outcome that could still win is in it: none untradeable, list not truncated |
+| NO on every outcome where 1 − ask − fee > 0 | k − 1 for k NOs (k if the winner is unlisted) | always |
+
+```bash
+./build/polyarb_scan --events 30                                   # one scan of the top 30 events
+./build/polyarb_scan --events 30 --loop 60 --log data/events.csv   # log near-misses over time
+```
+
+It sizes both baskets through the real order books, level by level, with each
+leg's fee, and shows how close each event is at the best prices even when the
+answer is negative. Events with placeholder outcomes ("Movie A", "Other") that
+have no order book get the all-YES basket blocked: an early version reported a
+0.7-cent "profit" in an event where 27 untradeable outcomes could still win.
+
 ### Screening multi-outcome events
 
 In an event where exactly one outcome wins, the YES prices should sum to $1.

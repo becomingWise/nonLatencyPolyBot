@@ -126,9 +126,11 @@ std::size_t parse_neg_risk_events(const std::string& body, std::vector<Event>& o
     if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
     for (const auto& e : events) {
         if (!flag(e, "negRisk", false)) continue;
-        Event ev{str(e, "slug"), str(e, "title"), flag(e, "negRiskAugmented", false), {}};
-        for (const auto& m : e.value("markets", json::array()))
+        Event ev{str(e, "slug"), str(e, "title"), flag(e, "negRiskAugmented", false), {}, 0};
+        for (const auto& m : e.value("markets", json::array())) {
             if (auto bm = to_market(m, ev.slug)) ev.markets.push_back(std::move(*bm));
+            else if (!flag(m, "closed", false)) ++ev.untradeable_open;
+        }
         out.push_back(std::move(ev));
     }
     return events.size();
