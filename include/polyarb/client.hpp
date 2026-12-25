@@ -25,6 +25,15 @@ struct BinaryMarket {
     FeeSchedule fee;  // rate 0 when the market charges no fees
     double volume_24h = 0;
     bool neg_risk = false;
+    bool open = true;  // not closed and accepting orders
+};
+
+// A multi-outcome event with every binary market Gamma lists for it.
+struct Event {
+    std::string slug;
+    std::string title;
+    bool augmented = false;  // outcomes can be added later; usually has an "Other" market
+    std::vector<BinaryMarket> markets;  // open and closed
 };
 
 struct OrderBook {
@@ -52,6 +61,9 @@ std::vector<BinaryMarket> parse_event_markets(const std::string& body);
 // Slugs of the negRisk (mutually exclusive, multi-outcome) events in a Gamma /events page.
 // Returns how many events the page had, for paging.
 std::size_t parse_neg_risk_event_slugs(const std::string& body, std::vector<std::string>& out);
+// The negRisk events in a Gamma /events page, with their markets. Returns the
+// page's event count, for paging.
+std::size_t parse_neg_risk_events(const std::string& body, std::vector<Event>& out);
 
 // --- HTTP ----------------------------------------------------------------
 class HttpClient {
@@ -78,6 +90,8 @@ public:
     std::vector<BinaryMarket> fetch_event_markets(const std::string& event_slug);
     // The top `limit` negRisk events by total volume, open (closed = false) or resolved.
     std::vector<std::string> fetch_neg_risk_events(std::size_t limit, bool closed);
+    // The top `limit` open negRisk events by 24h volume, with their markets.
+    std::vector<Event> fetch_open_neg_risk_events(std::size_t limit);
 
     // Trades for one market, newest first, paging back until trades older than
     // `since_ts` are reached (0 = the API's full ~3-year window).

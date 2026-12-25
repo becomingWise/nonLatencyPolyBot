@@ -107,6 +107,7 @@ std::optional<BinaryMarket> to_market(const json& m, std::string event_slug) {
         .fee = fee,
         .volume_24h = num(m, "volume24hr"),
         .neg_risk = flag(m, "negRisk", false),
+        .open = !flag(m, "closed", false) && flag(m, "acceptingOrders", true),
     };
 }
 
@@ -117,6 +118,19 @@ std::size_t parse_neg_risk_event_slugs(const std::string& body, std::vector<std:
     if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
     for (const auto& e : events)
         if (flag(e, "negRisk", false) && !str(e, "slug").empty()) out.push_back(str(e, "slug"));
+    return events.size();
+}
+
+std::size_t parse_neg_risk_events(const std::string& body, std::vector<Event>& out) {
+    const json events = json::parse(body);
+    if (!events.is_array()) throw std::runtime_error("gamma /events: expected a JSON array");
+    for (const auto& e : events) {
+        if (!flag(e, "negRisk", false)) continue;
+        Event ev{str(e, "slug"), str(e, "title"), flag(e, "negRiskAugmented", false), {}};
+        for (const auto& m : e.value("markets", json::array()))
+            if (auto bm = to_market(m, ev.slug)) ev.markets.push_back(std::move(*bm));
+        out.push_back(std::move(ev));
+    }
     return events.size();
 }
 
@@ -245,6 +259,19 @@ std::vector<std::string> PolymarketClient::fetch_neg_risk_events(std::size_t lim
             std::to_string(kPage) + "&offset=" + std::to_string(offset) +
             (closed ? "&closed=true" : "&active=true&closed=false");
         if (parse_neg_risk_event_slugs(http_.get(url), out) < kPage) break;
+    }
+    if (out.size() > limit) out.resize(limit);
+    return out;
+}
+
+std::vector<Event> PolymarketClient::fetch_open_neg_risk_events(std::size_t limit) {
+    constexpr std::size_t kPage = 100;
+    std::vector<Event> out;
+    for (std::size_t offset = 0; out.size() < limit; offset += kPage) {
+        const std::string url = std::string(kGamma) +
+            "/events?active=true&closed=false&order=volume24hr&ascending=false&limit=" +
+            std::to_string(kPage) + "&offset=" + std::to_string(offset);
+        if (parse_neg_risk_events(http_.get(url), out) < kPage) break;
     }
     if (out.size() > limit) out.resize(limit);
     return out;

@@ -96,3 +96,20 @@ TEST_CASE("parse_neg_risk_event_slugs keeps only multi-outcome events") {
     REQUIRE(out.size() == 1);
     CHECK(out[0] == "who-wins");
 }
+
+TEST_CASE("parse_neg_risk_events keeps markets and their open state") {
+    std::vector<Event> out;
+    CHECK(parse_neg_risk_events(R"([
+      {"slug":"who-wins","title":"Who wins?","negRisk":true,"negRiskAugmented":true,"markets":[
+        {"slug":"a","conditionId":"0xa","outcomes":"[\"Yes\",\"No\"]","clobTokenIds":"[\"1\",\"2\"]",
+         "enableOrderBook":true,"acceptingOrders":true},
+        {"slug":"b","conditionId":"0xb","outcomes":"[\"Yes\",\"No\"]","clobTokenIds":"[\"3\",\"4\"]",
+         "enableOrderBook":true,"closed":true}]},
+      {"slug":"plain","negRisk":false,"markets":[]}])", out) == 2);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].augmented);
+    REQUIRE(out[0].markets.size() == 2);
+    CHECK(out[0].markets[0].open);
+    CHECK_FALSE(out[0].markets[1].open);
+    CHECK(out[0].markets[1].event_slug == "who-wins");
+}
