@@ -65,4 +65,38 @@ std::optional<Opportunity> walk_complete_set(std::span<const Level> yes,
                                              Side side,
                                              const WalkParams& params = {});
 
+// --- multi-outcome baskets ------------------------------------------------
+// In a negRisk event exactly one listed outcome resolves YES (or none, if the
+// winner is unlisted). Two baskets lock in a payout:
+//
+//   all YES: one YES of every outcome pays $1, but only if the list is complete
+//            and every outcome can be bought.
+//   NO set:  NO on any k outcomes pays at least k - 1 (exactly k - 1 if the
+//            winner is among them, k if not). Adding a NO bought at price a
+//            changes profit by 1 - a - fee, so the best basket holds exactly
+//            the NOs where that is positive. Safe even if the list is incomplete.
+
+struct Leg {
+    std::span<const Level> asks;  // the token we buy: YES asks or NO asks
+    FeeSchedule fee;
+};
+
+struct BasketResult {
+    double sets = 0;      // baskets bought
+    double cost = 0;      // USDC paid for all legs, before fees
+    double fees = 0;
+    double payout = 0;    // guaranteed USDC back at resolution
+    double profit = 0;    // payout - cost - fees
+    std::size_t min_legs = 0, max_legs = 0;  // legs per basket (NO sets can shrink as depth is used)
+
+    double edge_per_set() const { return sets > 0 ? profit / sets : 0.0; }
+};
+
+// Buys every leg together, level by level, while each extra basket still pays
+// more than `min_edge` after fees. Nullopt if any leg has no asks or no edge.
+std::optional<BasketResult> walk_all_yes(std::span<const Leg> legs, const WalkParams& params = {});
+// Buys NO baskets: at each step it uses only the legs whose next NO still adds
+// value (1 - ask - fee > 0), and stops when the basket's edge falls to min_edge.
+std::optional<BasketResult> walk_no_set(std::span<const Leg> legs, const WalkParams& params = {});
+
 }  // namespace polyarb
